@@ -58,7 +58,7 @@ from .externalize import (
     is_externalized_placeholder,
     payload_lookup_scope,
 )
-from .fresh_tail import tool_group_safe_end
+from .fresh_tail import _assistant_group_start, tool_group_safe_end
 from .host_uid import _STOPPED_TOOL_NOTICES, _uid_recognition_pass, _valid_uid
 from .ingest_protection import redact_sensitive_value
 from . import ingest_ledger, leaf_prep
@@ -5848,10 +5848,12 @@ class CompactionMixin:
             first_unproved = next((i for i, row in enumerate(leaf.source_lookup_chunk)
                                    if direct.get(id(row)) not in consumed and id(row) not in proved),
                                   leaf.selected_raw_len)
-            if first_unproved < leaf.selected_raw_len:
-                end = tool_group_safe_end(leaf.selected_raw_chunk, first_unproved)
-                leaf.selected_raw_len = end if end <= first_unproved else 0
-        leaf.remaining_messages = state.working_messages[leaf.leading_anchor_count + leaf.selected_raw_len:]
+            leaf.selected_raw_len = first_unproved
+        # Store-order coverage can stop between a live call and its late result.
+        end = _assistant_group_start(state.working_messages, leaf.leading_anchor_count + leaf.selected_raw_len)
+        end = max(leaf.leading_anchor_count, end)
+        leaf.selected_raw_len = end - leaf.leading_anchor_count
+        leaf.remaining_messages = state.working_messages[end:]
         earliest_at, latest_at = note.time_bounds if note is not None else self._store.get_time_bounds(leaf.source_store_ids)
         unannotated_summary = leaf.summary_text
         if note is None and getattr(self._config, "summary_coverage_line", False) and leaf.summary_input_chunk:
@@ -6032,7 +6034,7 @@ class CompactionMixin:
         state.leaf_passes += 1
         # A carrier's summary prefix is rendered again after the leaf.
         credited_rows = []
-        for row in leaf.source_lookup_chunk:
+        for row in leaf.source_lookup_chunk[:leaf.selected_raw_len]:
             remainder = self._generated_context_carrier_remainder(row)
             credited_rows.append(row if remainder is None else {**row, "content": remainder})
         freed = count_messages_tokens(credited_rows) - leaf.summary_tokens

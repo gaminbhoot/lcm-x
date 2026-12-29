@@ -470,7 +470,9 @@ def test_a_late_tool_pair_stays_in_view_until_the_next_summary(chat, what, resta
     raise LatePairOutOfView(missing)
 
 
-@pytest.mark.parametrize("mode, route", [("shadow", "works"), ("shadow", "refused"), ("on", "refused")])
+@pytest.mark.parametrize("mode, route", [
+    ("shadow", "works"), ("shadow", "refused"), ("on", "works"), ("on", "refused"),
+])
 @pytest.mark.parametrize("late_question", [False, True], ids=["", "a late question in front"])
 @pytest.mark.parametrize("what, restart", [
     ("result", True), ("call", True), ("one of two results", True), ("a result that came later", True),
